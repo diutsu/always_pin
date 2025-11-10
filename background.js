@@ -4,7 +4,7 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.action.onClicked.addListener((tab) => {
   chrome.storage.sync.get('pinnedTabs', (data) => {
-    let pinnedTabs = data.pinnedTabs;
+    const pinnedTabs = data.pinnedTabs || {};
     if (pinnedTabs[tab.url]) {
       delete pinnedTabs[tab.url];
       chrome.tabs.update(tab.id, { pinned: false });
@@ -17,20 +17,23 @@ chrome.action.onClicked.addListener((tab) => {
   });
 });
 
-chrome.windows.onCreated.addListener(() => {
-  chrome.storage.sync.get('pinnedTabs', (data) => {
-    const pinnedTabs = data.pinnedTabs;
-    const sortedUrls = Object.keys(pinnedTabs).sort((a, b) => pinnedTabs[a] - pinnedTabs[b]);
-    
-    sortedUrls.forEach((url) => {
-      chrome.tabs.create({ url, pinned: true });
-    });
+chrome.windows.onCreated.addListener((window) => {
+  // skip PWAs and popup like windows
+  if (window.type !== 'normal') {
+    return;
+  }
 
-    // After opening all the pinned tabs, activate the default tab (index 0)
-    chrome.tabs.query({ active: false, windowType: "normal", currentWindow: true }, (tabs) => {
-      if (tabs && tabs.length > 0) {
-        chrome.tabs.update(tabs[0].id, { active: true });
-      }
+  chrome.storage.sync.get('pinnedTabs', (data) => {
+    const pinnedTabs = data.pinnedTabs || {};
+    const sortedUrls = Object.keys(pinnedTabs).sort((a, b) => pinnedTabs[a] - pinnedTabs[b]);
+
+    sortedUrls.forEach((url) => {
+      chrome.tabs.create({
+        windowId: window.id,
+        url,
+        pinned: true,
+        active: false
+      });
     });
   });
 });
